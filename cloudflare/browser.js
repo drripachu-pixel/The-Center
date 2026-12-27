@@ -30,6 +30,22 @@ function serve(socket,binding){
   let authorized=false,engine,closed=false,queue=Promise.resolve();
   const send=data=>{if(!closed)socket.send(JSON.stringify(data))};
   const publish=s=>send({type:'browser:state',payload:s.state});
+  // Do not expose account-wide session IDs, debugger URLs or credentials.
+  async function usage(){
+    const limits=await puppeteer.limits(binding);
+    const used=limits.usedBrowserTimeSeconds;
+    return {usedSeconds:Number.isFinite(used)?Math.ceil(used):null,
+      available:limits.allowedBrowserAcquisitions};
+  }
+  async function reportClosure(sessionId){
+    let error='Cloud browser disconnected. Launch the slot again.';
+    try{
+      const session=(await puppeteer.history(binding)).find(s=>s.sessionId===sessionId);
+      if(session?.closeReasonText==='BrowserIdle')error='Cloud browser stopped after inactivity. Launch the slot again.';
+      if((await usage()).usedSeconds>=600)error='Daily browser minutes used. Free time resets at midnight UTC.';
+    }catch{}
+    send({type:'browser:error',error});
+  }
   function stopped(id,ratio='16:9'){
     return {accountId:id,status:'stopped',aspectRatio:ratio,url:'',title:'',loading:false,canGoBack:false,canGoForward:false,hasSavedSession:false,popupCount:0,error:null,viewportWidth:ratio==='9:16'?540:960,viewportHeight:ratio==='9:16'?960:540,updatedAt:new Date().toISOString()};
   }
@@ -60,14 +76,15 @@ function serve(socket,binding){
     if(slots.size>=3)throw Error('Stop a browser before launching another. Maximum 3 active slots.');
     if(!binding)throw Error('Cloudflare Browser Run is not connected.');
     if(!engine){
-      const browser=await puppeteer.launch(binding,{keep_alive:15000});
+      const browser=await puppeteer.launch(binding,{keep_alive:120_000});
       if(closed){await browser.close();throw Error('Disconnected');}
       engine=browser;
+      const sessionId=browser.sessionId();
       browser.on('disconnected',()=>{
         if(engine!==browser)return;
         engine=null;
         for(const key of slots.keys())publish({state:stopped(key)});
-        slots.clear();send({type:'browser:error',error:'Cloud browser closed. Launch again to reconnect.'});
+        slots.clear();void reportClosure(sessionId);
       });
     }
     let ctx;
@@ -112,7 +129,12 @@ function serve(socket,binding){
           publish(slot);
         }catch{}
       });
-      await page.goto(url,{waitUntil:'domcontentloaded',timeout:20000});
+      // A slow website should not tear down an otherwise usable browser.
+      try{await page.goto(url,{waitUntil:'domcontentloaded',timeout:20000});}
+      catch(e){
+        if(e.name!=='TimeoutError')throw e;
+        send({type:'browser:error',error:'Page is still loading. You can continue using this browser.'});
+      }
       slot.state.status='running';slot.state.url=page.url();publish(slot);return slot.state;
     }catch(e){if(ctx)await ctx.close().catch(()=>{});await stop(id);throw e;}
   }
@@ -136,6 +158,13 @@ function serve(socket,binding){
     }
   }
   async function command({accountId:id,op,body={}}){
+    if(op==='stats')return usage();
+    if(op==='heartbeat'){
+      // Check the live Chromium connection, not just the dashboard WebSocket.
+      const slot=slots.values().next().value;
+      if(engine && slot)await slot.cdp.send('Page.getLayoutMetrics');
+      return;
+    }
     if(op==='stopAll')return {browsers:await Promise.all([...slots.keys()].map(stop))};
     if(op==='resizeAll')return {browsers:await Promise.all([...slots.values()].map(s=>resize(s,body.aspectRatio)))};
     if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id))throw Error('Invalid slot');
@@ -165,7 +194,8 @@ function serve(socket,binding){
       try{const result=await command(msg);if(msg.seq)send({type:'response',seq:msg.seq,result});}
       catch(e){
         const reason=String(e.message);
-        const error=/429|quota|time limit/i.test(reason)?'Cloudflare free browser limit reached. Daily time resets at midnight UTC.':/net::ERR/.test(reason)?'The website could not load. Try another URL.':'Cloud browser: '+reason.split('\n')[0].slice(0,155);
+        const error=/quota|time limit/i.test(reason)?'Daily browser minutes used. Free time resets at midnight UTC.':
+          /429|concurrent/i.test(reason)?'Cloudflare is limiting new sessions. Stop another browser or retry shortly.':/net::ERR/.test(reason)?'The website could not load. Try another URL.':'Cloud browser: '+reason.split('\n')[0].slice(0,155);
         send({type:msg.seq?'response':'browser:error',seq:msg.seq,error});
       }
     }).catch(()=>send({type:'browser:error',error:'Invalid browser command'}));

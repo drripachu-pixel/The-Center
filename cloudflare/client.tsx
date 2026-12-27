@@ -1,6 +1,15 @@
 import {useEffect,useState} from 'react';
 let socket:WebSocket|null=null, seq=0, unlocked=false;
 const events=new EventTarget();
+let usedSeconds:number|null=null;
+function refreshUsage(){
+  if(!unlocked)return;
+  void call('stats').then(result=>{
+    const usage=result as {usedSeconds:number|null};
+    usedSeconds=usage.usedSeconds;
+    events.dispatchEvent(new Event('change'));
+  }).catch(()=>{}); // Reporting must not prevent browser use.
+}
 const pending=new Map<number,{resolve:(result:unknown)=>void,reject:(error:Error)=>void}>();
 function update(ok:boolean){
   unlocked=ok;events.dispatchEvent(new Event('change'));
@@ -11,6 +20,14 @@ function auth(key:string){
 }
 export function link(ws:WebSocket){
   socket=ws;
+  const active=new Set<string>();
+  const heartbeat=()=>{
+    if(socket===ws && unlocked && active.size && !document.hidden && ws.readyState===WebSocket.OPEN){
+      ws.send(JSON.stringify({type:'command',op:'heartbeat'}));
+    }
+  };
+  const timer=window.setInterval(heartbeat,25_000);
+  document.addEventListener('visibilitychange',heartbeat);
   ws.addEventListener('open',()=>{
     events.dispatchEvent(new Event('change'));
     const key=sessionStorage.getItem('center.unlock');
@@ -21,7 +38,13 @@ export function link(ws:WebSocket){
     const msg=JSON.parse(e.data);
     if(msg.type==='auth'){
       update(msg.ok);
+      if(msg.ok)refreshUsage();
       if(!msg.ok){sessionStorage.removeItem('center.unlock');events.dispatchEvent(new Event('denied'))}
+    }
+    if(msg.type==='browser:state'){
+      const {accountId,status}=msg.payload;
+      if(status==='running')active.add(accountId);
+      else if(active.delete(accountId) && !active.size)refreshUsage();
     }
     if(msg.type==='response'){
       const call=pending.get(msg.seq);
@@ -31,6 +54,8 @@ export function link(ws:WebSocket){
     }
   });
   ws.addEventListener('close',()=>{
+    window.clearInterval(timer);
+    document.removeEventListener('visibilitychange',heartbeat);
     if(socket!==ws)return;
     socket=null;update(false);
     for(const call of pending.values())call.reject(Error('Cloud browser connection lost. Launch again after reconnecting.'));
@@ -55,7 +80,7 @@ export function CloudAccess(){
         </form>}
     </div>
     {!unlocked&&warning&&<div role="alert" className="text-amber-300">{warning}</div>}
-    <p className="mt-2">Free plan · 10 browser minutes daily across all slots. Up to 3 active slots. Stop when done. Sessions end on disconnect. Dashboard records stay in this browser.</p>
+    <p className="mt-2">Free plan · 10 browser minutes per day across all slots. {unlocked && usedSeconds!==null && <strong>Cloudflare last reported {Math.max(0,600-usedSeconds)} seconds left. </strong>}Visible sessions stay active and use time. Stop when done. Hidden sessions can close after 2 idle minutes. Dashboard records stay in this browser.</p>
   </section>
 }
 function call(op:string,accountId?:string,body?:any){
