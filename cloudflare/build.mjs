@@ -14,13 +14,22 @@ function patch(file,from,to) {
   fs.writeFileSync(file,src.replace(from,to));
 }
 patch('src/App.tsx','    connect();', '    // No server events in browser storage mode.');
-patch('src/lib/useBrowserStream.ts','    connect();','    // Live browser streaming requires a connected PulseDeck server.');
+fs.copyFileSync('../cloudflare/client.tsx','src/lib/cloud.tsx');
+fs.copyFileSync('../cloudflare/browser.js','browser.js');
+patch('src/lib/useBrowserStream.ts','ws.binaryType =', 'link(ws); ws.binaryType =');
+patch('src/lib/useBrowserStream.ts','ws.send(JSON.stringify(event));','input(event);');
+patch('src/lib/useBrowserStream.ts','setConnected(false);','setStates({}); setConnected(false);');
+patch('src/lib/useBrowserStream.ts','import {', "import {link,input} from './cloud';\nimport {");
+patch('src/App.tsx','import {', "import {CloudAccess} from './lib/cloud';\nimport {");
 patch('src/App.tsx','Reconnecting...', 'Browser storage');
-patch('src/App.tsx','<main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">', `$&
-<section className="mb-5 rounded-xl border border-blue-400/20 bg-blue-500/10 px-4 py-2.5 text-xs text-slate-300">
-<strong className="text-slate-100">Web edition:</strong> Data is saved locally in this browser. Live remote browsers, TikTok sync, and AI require a connected PulseDeck server.
-</section>`);
-patch('src/lib/api.ts','  const headers = new Headers(options.headers);','  return localRequest(path,options) as T;\n  const headers = new Headers(options.headers);');
+patch('src/App.tsx','Launch All','Launch first 3');
+patch('src/App.tsx','Launching all browsers...', 'Started the first three cloud browsers.');
+patch('src/App.tsx','<main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">', '$&<CloudAccess/>');
+patch('src/lib/api.ts','let inMemoryToken', "import {cloud} from './cloud';\nlet inMemoryToken");
+patch('src/lib/api.ts','  const headers = new Headers(options.headers);',`
+  if(path.includes('/browser/')||path.startsWith('/api/browsers/'))return await cloud(path,options) as T;
+  return localRequest(path,options) as T;
+  const headers = new Headers(options.headers);`);
 fs.appendFileSync('src/lib/api.ts','\n'+localRequest.toString());
 function localRequest(path,options={}) {
   const key='center.web.v1', now=new Date().toISOString();
@@ -40,7 +49,7 @@ function localRequest(path,options={}) {
   const [,,kind,id,action]=cleanPath.split('/');
   const body=JSON.parse(options.body||'{}'), method=options.method||'GET';
   const rows=db[kind];
-  const desktop=()=>{throw Error('This feature requires a connected PulseDeck server.')};
+  const desktop=()=>{throw Error('This feature needs a separate service integration and is unavailable in this deployment.')};
   if(!['accounts','comments','metrics','templates','schedules'].includes(kind)||!Array.isArray(rows))desktop();
   let item=rows.find(r=>r.id===id);
   if(action==='videos')return {videos:[]};
@@ -72,8 +81,11 @@ function localRequest(path,options={}) {
   save();return item;
 }
 fs.writeFileSync('package.json',JSON.stringify({private:true,type:'module',dependencies:{
-  react:'^19.0.0','react-dom':'^19.0.0',vite:'^6.4.0','@vitejs/plugin-react':'^4.4.0','@tailwindcss/vite':'^4.1.0',tailwindcss:'^4.1.0','lucide-react':'^0.577.0',recharts:'^3.0.0','react-is':'^19.0.0',zod:'^4.0.0','vite-plugin-pwa':'^2.0.0'
+  '@cloudflare/puppeteer':'3.0.0',esbuild:'^0.28.0',react:'^19.0.0','react-dom':'^19.0.0',vite:'^6.4.0','@vitejs/plugin-react':'^4.4.0','@tailwindcss/vite':'^4.1.0',tailwindcss:'^4.1.0','lucide-react':'^0.577.0',recharts:'^3.0.0','react-is':'^19.0.0',zod:'^4.0.0','vite-plugin-pwa':'^2.0.0'
 }}));
 execFileSync('npm',['install','--no-audit','--no-fund'],{stdio:'inherit'});
 execFileSync('node_modules/.bin/vite',['build'],{stdio:'inherit'});
 fs.cpSync('dist','../web-dist',{recursive:true});
+
+execFileSync('node_modules/.bin/esbuild',['browser.js','--bundle','--platform=neutral','--main-fields=module,main','--external:node:*','--format=esm','--minify','--outfile=../web-dist/_worker.js'],{stdio:'inherit'});
+fs.writeFileSync('../web-dist/_routes.json',JSON.stringify({version:1,include:['/ws/browser','/api/cloud/status'],exclude:[]}));
