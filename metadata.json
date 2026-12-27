@@ -1,0 +1,6 @@
+{
+  "name": "PulseDeck",
+  "description": "Multi-account TikTok creator command center with real-time session management, scheduling, AI comment drafting, analytics, and audit logging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

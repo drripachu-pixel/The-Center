@@ -1,0 +1,27 @@
+services:
+  pulsedeck:
+    build: .
+    container_name: pulsedeck
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      ADMIN_PASSCODE: "${ADMIN_PASSCODE:-}"
+      VAULT_ENCRYPTION_KEY: "${VAULT_ENCRYPTION_KEY:-}"
+    volumes:
+      - pulsedeck_data:/app/data
+
+  # Uncomment to expose PulseDeck privately through Cloudflare Tunnel.
+  # cloudflared:
+  #   image: cloudflare/cloudflared:latest
+  #   container_name: pulsedeck-tunnel
+  #   restart: unless-stopped
+  #   command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+  #   depends_on:
+  #     - pulsedeck
+
+volumes:
+  pulsedeck_data:
