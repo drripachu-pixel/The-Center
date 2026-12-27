@@ -226,7 +226,7 @@ export function serve(socket, binding, puppeteer, digest) {
       packet[0] = prefix.length;
       packet.set(prefix, 1);
       packet.set(jpeg, prefix.length + 1);
-      if (socket.readyState === 1 && !(socket.bufferedAmount > 512_000)) socket.send(packet.buffer);
+      if (socket.readyState === 1 && !(socket.bufferedAmount > 96_000)) socket.send(packet.buffer);
     }
     function onFrame({ sessionId, data }) {
       void cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
@@ -234,7 +234,7 @@ export function serve(socket, binding, puppeteer, digest) {
       version++;
       latest = data;
       if (timer) return;
-      const delay = (compact ? 220 : 85) - (Date.now() - last);
+      const delay = (compact ? 110 : 85) - (Date.now() - last);
       if (delay > 0) timer = setTimeout(render, delay);
       else render();
     }
@@ -256,7 +256,7 @@ export function serve(socket, binding, puppeteer, digest) {
             render();
           }
         } catch {}
-      }, 350);
+      }, compact ? 180 : 350);
     }
     async function info() {
       if (!current()) return;
@@ -301,7 +301,7 @@ export function serve(socket, binding, puppeteer, digest) {
         page.off('framenavigated', navigated);
         page.off('load', loaded);
         page.off('domcontentloaded', loaded);
-        void cdp.detach().catch(() => {});
+        void cdp.send('Page.stopScreencast').catch(() => {}).finally(() => cdp.detach().catch(() => {}));
       },
     };
   }
@@ -311,6 +311,7 @@ export function serve(socket, binding, puppeteer, digest) {
     s.stream = null;
     s.page = page;
     s.x = s.y = undefined;
+    s.buttons = 0;
     s.inputs.length = 0;
     const epoch = ++s.epoch;
     Object.assign(s.state, {
@@ -462,7 +463,7 @@ export function serve(socket, binding, puppeteer, digest) {
   }
   async function start(id, body) {
     const url = safeUrl(body.url);
-    if (compact && slots.size) throw Error('Stop a browser before launching another on this small server.');
+    if (compact && slots.size >= 2) throw Error('Stop a browser before launching another on this small server. Maximum 2 active slots.');
     if (slots.size >= 3) throw Error('Stop a browser before launching another. Maximum 3 active slots.');
     if (!binding) throw Error('Browser service is not connected.');
     if (!engine) {
@@ -522,9 +523,14 @@ export function serve(socket, binding, puppeteer, digest) {
       const x = Math.max(0, Math.min(w - 1, a.x * w)),
         y = Math.max(0, Math.min(h - 1, a.y * h));
       if (a.kind === 'down' || a.kind === 'up') {
-        if (x !== s.x || y !== s.y) await p.mouse.move(x, y);
-        await p.mouse[a.kind]({ button: a.button, clickCount: a.clickCount === 2 ? 2 : 1 });
-      } else if (a.kind === 'move') await p.mouse.move(x, y);
+        const button = ['left', 'middle', 'right'].includes(a.button) ? a.button : 'left';
+        const mask = { left: 1, right: 2, middle: 4 }[button];
+        s.buttons = a.kind === 'down' ? (s.buttons || 0) | mask : (s.buttons || 0) & ~mask;
+        await s.cdp.send('Input.dispatchMouseEvent', {
+          type: a.kind === 'down' ? 'mousePressed' : 'mouseReleased',
+          x, y, button, buttons: s.buttons, clickCount: a.clickCount === 2 ? 2 : 1,
+        });
+      } else if (a.kind === 'move') await s.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, buttons: s.buttons || 0 });
       else
         await p.mouse.click(x, y, { button: a.button || 'left', count: a.kind === 'dblclick' ? 2 : 1 });
       s.x = x;
