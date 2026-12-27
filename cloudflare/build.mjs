@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import {execFileSync} from 'node:child_process';
 const dir = fs.mkdtempSync('.web-build-');
 for (const f of ['src','public','index.html','vite.config.ts','tsconfig.json']) {
-  if (fs.existsSync(f)) fs.cpSync(f,dir+'/'+f,{recursive:true});
+  if (fs.existsSync(f)) {
+    fs.cpSync(f,dir+'/'+f,{recursive:true,filter:(src)=>!src.includes('assets/aistudio')});
+  }
 }
 process.chdir(dir);
 function patch(file,from,to) {
@@ -72,7 +74,7 @@ function localRequest(path,options={}) {
   save();return item;
 }
 fs.writeFileSync('package.json',JSON.stringify({private:true,type:'module',dependencies:{
-  react:'^19.0.0','react-dom':'^19.0.0',vite:'^6.4.0','@vitejs/plugin-react':'^4.4.0','@tailwindcss/vite':'^4.1.0',tailwindcss:'^4.1.0','lucide-react':'^0.577.0',recharts:'^3.0.0','react-is':'^19.0.0',zod:'^4.0.0'
+  react:'^19.0.0','react-dom':'^19.0.0',vite:'^6.4.0','@vitejs/plugin-react':'^4.4.0','@tailwindcss/vite':'^4.1.0',tailwindcss:'^4.1.0','lucide-react':'^0.577.0',recharts:'^3.0.0','react-is':'^19.0.0',zod:'^4.0.0','vite-plugin-pwa':'^2.0.0'
 }}));
 execFileSync('npm',['install','--no-audit','--no-fund'],{stdio:'inherit'});
 execFileSync('node_modules/.bin/vite',['build'],{stdio:'inherit'});

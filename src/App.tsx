@@ -43,6 +43,8 @@ import { SchedulesView } from './components/SchedulesView';
 import { CommentsView } from './components/CommentsView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { SecurityView } from './components/SecurityView';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 type ViewId = 'command' | 'schedules' | 'comments' | 'analytics' | 'security';
 
@@ -710,6 +712,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
             <a
               href="/api/download-app"
               download="pulsedeck-desktop.zip"
@@ -1000,6 +1003,7 @@ export default function App() {
           {toast.msg}
         </div>
       )}
+      <OfflineIndicator />
     </div>
   );
 }
