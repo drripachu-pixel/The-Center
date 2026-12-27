@@ -248,9 +248,11 @@ export function AccountCard({
         </div>
       </div>
 
-      <a className="flex items-center justify-center gap-1.5 text-xs px-3 py-2.5 text-white bg-blue-600 hover:bg-blue-500 border-b border-[#222B38]" href={destination(browserState?.url || '') && /^https?:\/\//i.test(browserState?.url || '') ? destination(browserState?.url || '') : directUrl || 'https://duckduckgo.com/'} target="_blank" rel="noopener noreferrer" title="Uses your device browser, existing sign-ins and native input; no cloud browser required">
-        <ExternalLink className="w-3.5 h-3.5" /> Open local browser (no cloud limit)
-      </a>
+      {!isRunning && directUrl && (
+        <a className="flex items-center justify-center gap-1.5 text-xs px-3 py-2 text-blue-300 hover:text-white border-b border-[#222B38]" href={directUrl} target="_blank" rel="noopener noreferrer" title="Uses your regular browser and sign-in">
+          <ExternalLink className="w-3.5 h-3.5" /> Open in new tab
+        </a>
+      )}
       {/* Compact session & profile footer */}
       <div className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1.5 min-w-0">
