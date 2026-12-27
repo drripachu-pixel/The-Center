@@ -1,4 +1,4 @@
-import { direct, currentWindow, closeWindows } from './lib/browsing';
+import { direct, currentWindow } from './lib/browsing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
@@ -763,7 +763,7 @@ export default function App() {
                 <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400 tabular-nums">
                     <span>
-                      <strong className="text-emerald-400 font-mono">{direct ? windowCount : remoteBrowserCount} / {accounts.length}</strong> browsers live
+                      <strong className="text-emerald-400 font-mono">{direct ? windowCount : remoteBrowserCount} / {accounts.length}</strong> {direct ? 'linked windows' : 'browsers live'}
                     </span>
                     <span aria-hidden="true" className="text-slate-700">·</span>
                     <span>
@@ -835,15 +835,15 @@ export default function App() {
                         <Play className="w-3.5 h-3.5" />
                         Launch All
                       </button>}
-                      <button
+                      {!direct && <button
                         type="button"
-                        disabled={browserBulkBusy || (direct ? windowCount : remoteBrowserCount) === 0}
-                        onClick={() => direct ? closeWindows() : handleBulkBrowsers('stop_all')}
+                        disabled={browserBulkBusy || remoteBrowserCount === 0}
+                        onClick={() => handleBulkBrowsers('stop_all')}
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#11161E] border border-[#222B38] hover:border-red-500/40 text-xs font-medium text-red-300 whitespace-nowrap disabled:opacity-50"
                       >
                         <OctagonX className="w-3.5 h-3.5" />
-                        {direct ? 'Close windows' : 'Stop All'}
-                      </button>
+                        Stop All
+                      </button>}
                       <button
                         type="button"
                         disabled={bulkBusy}
@@ -858,7 +858,7 @@ export default function App() {
                   </div>
                 </div>
                 <p className="text-xs text-slate-400">
-                  {direct ? 'Choose a window shape, then enter a site or search. Use Show window to return without reloading. Some sites take control of their window and stay open separately.' : 'Click a live screen to interact. Use 16:9 for desktop or 9:16 for a vertical view.'}
+                  {direct ? 'Use Show window to return to the latest site in a slot. Close windows using their own X. Some sites open independently and can only be reached from your browser.' : 'Click a live screen to interact. Use 16:9 for desktop or 9:16 for a vertical view.'}
                 </p>
               </div>
 

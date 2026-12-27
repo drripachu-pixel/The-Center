@@ -147,10 +147,10 @@ export function AccountCard({
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>}
-          {isRunning || native ? (
+          {isRunning ? (
             <button
               type="button"
-              onClick={() => native ? native.close() : onStopBrowser(account.id)}
+              onClick={() => onStopBrowser(account.id)}
               title="Stop browser"
               aria-label={`Stop ${account.displayName} browser`}
               className="p-1.5 rounded-md text-slate-300 hover:text-red-300 hover:bg-[#1A2332] transition-colors"
@@ -161,12 +161,12 @@ export function AccountCard({
             <button
               type="button"
               disabled={isStarting}
-              onClick={launch}
-              title={direct ? "Open window" : "Launch cloud browser"}
-              aria-label={`Launch ${account.displayName} browser`}
+              onClick={() => native ? native.focus() : launch()}
+              title={native ? "Show window" : direct ? "Open window" : "Launch cloud browser"}
+              aria-label={native ? `Show ${account.displayName} window` : `Launch ${account.displayName} browser`}
               className="p-1.5 rounded-md text-blue-400 hover:text-blue-300 hover:bg-[#1A2332] disabled:opacity-40 transition-colors"
             >
-              <Play className="w-3.5 h-3.5" />
+              {native ? <ExternalLink className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
             </button>
           )}
         </div>
@@ -231,7 +231,7 @@ export function AccountCard({
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors"
                 >
                   <Play className="w-3 h-3" />
-                  {direct ? native ? 'Go' : 'Open window' : `Launch cloud (${aspectRatio})`}
+                  {direct ? native ? 'Open another window' : 'Open window' : `Launch cloud (${aspectRatio})`}
                 </button>
               </form>
               {error && <span role="alert" className="text-center text-[11px] text-amber-300">{error}</span>}

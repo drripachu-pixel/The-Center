@@ -30,16 +30,8 @@ export function currentWindow(id: string) {
   return win && !win.closed ? win : undefined;
 }
 export function openWindow(id: string, url: string, ratio: BrowserAspectRatio, slot: number) {
-  const active = currentWindow(id);
-  if (active) {
-    try {
-      active.location.href = url;
-      active.focus();
-      return true;
-    } catch {
-      windows.delete(id);
-    }
-  }
+  // A detached cross-origin window cannot reliably be navigated or closed
+  // by the opener. Keep it independent, and track the newest window per slot.
   const portrait = ratio === '9:16';
   const width = Math.min(screen.availWidth, portrait ? 460 : 1152);
   const height = Math.min(screen.availHeight, portrait ? 818 : 648);
@@ -55,11 +47,6 @@ export function openWindow(id: string, url: string, ratio: BrowserAspectRatio, s
   windows.set(id, win);
   return true;
 }
-export function closeWindows() {
-  for (const win of windows.values()) if (!win.closed) win.close();
-  windows.clear();
-}
-
 // Only a server explicitly selected in this tab can receive a Linux session.
 // Never derive an endpoint from a URL parameter, account field or website.
 export function linuxAddress(value: string) {

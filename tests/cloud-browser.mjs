@@ -202,8 +202,16 @@ try {
   await button('Show window').click();
   assert.equal(await native.title(), 'Clicked');
   assert.equal(connections, 0);
-  await button('Stop Slot 1 browser').click();
-  await button('Open window').first().waitFor();
+  await draft.fill('https://fixture.example/test');
+  await p.context().route('https://fixture.example/**',r=>r.fulfill({contentType:'text/html',body:'<title>Other site</title><button>OK</button>'}));
+  const [second] = await Promise.all([p.waitForEvent('popup'),button('Open another window').click()]);
+  await second.getByRole('button',{name:'OK'}).click();
+  assert.equal(await second.evaluate(()=>window.opener), null);
+  assert.equal(await native.title(), 'Clicked');
+  await second.close();
+  await native.close();
+  await button('Show window').waitFor({state:'hidden'});
+  console.log('PASS cross-origin second window and independent close');
   console.log('PASS direct search, click, refocus, no socket');
 
   await draft.fill(base + '/test');
