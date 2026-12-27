@@ -80,16 +80,26 @@ function serve(socket,binding){
       slot.state.status='starting';slot.state.url=url;
       await resize(slot,slot.state.aspectRatio);
       const prefix=encoder.encode(id);
-      let last=0;
+      let last=0,latest,timer;
       cdp.on('Page.screencastFrame',({sessionId,data})=>{
         void cdp.send('Page.screencastFrameAck',{sessionId}).catch(()=>{});
-        if(closed||!slots.has(id)||Date.now()-last<85)return;
+        latest=data;
+        if(timer)return;
+        // Keep the final frame even when the page stops repainting after a click.
+        const delay=85-(Date.now()-last);
+        if(delay>0)timer=setTimeout(render,delay);
+        else render();
+      });
+      function render(){
+        timer=undefined;
+        if(closed||slots.get(id)!==slot)return;
+        const data=latest;
         last=Date.now();
         const jpeg=Uint8Array.fromBase64?Uint8Array.fromBase64(data):Uint8Array.from(atob(data),c=>c.charCodeAt(0));
         const packet=new Uint8Array(1+prefix.length+jpeg.length);
         packet[0]=prefix.length;packet.set(prefix,1);packet.set(jpeg,prefix.length+1);
         socket.send(packet.buffer);
-      });
+      }
       await cdp.send('Page.startScreencast',{format:'jpeg',quality:62,maxWidth:960,maxHeight:960});
       page.on('framenavigated',frame=>{
         if(frame===page.mainFrame()){slot.state.url=frame.url();publish(slot);}
@@ -115,9 +125,13 @@ function serve(socket,binding){
       try{await p.keyboard.press(key)}finally{for(const mod of keys)await p.keyboard.up(mod)}
     }
     if(a.kind==='wheel')await p.mouse.wheel({deltaX:a.deltaX,deltaY:a.deltaY});
-    if(['click','dblclick','move'].includes(a.kind)){
-      const x=a.x*slot.state.viewportWidth,y=a.y*slot.state.viewportHeight;
-      if(a.kind==='move')await p.mouse.move(x,y);
+    if(['click','dblclick','move','down','up'].includes(a.kind)){
+      const {viewportWidth:w,viewportHeight:h}=slot.state;
+      const x=Math.max(0,Math.min(w-1,a.x*w)),y=Math.max(0,Math.min(h-1,a.y*h));
+      if(a.kind==='down'||a.kind==='up'){
+        await p.mouse.move(x,y);
+        await p.mouse[a.kind]({button:a.button,clickCount:a.clickCount===2?2:1});
+      }else if(a.kind==='move')await p.mouse.move(x,y);
       else await p.mouse.click(x,y,{button:a.button||'left',count:a.kind==='dblclick'?2:1});
     }
   }

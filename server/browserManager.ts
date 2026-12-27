@@ -980,6 +980,14 @@ class BrowserManager extends EventEmitter {
         this.emitState(cleanId);
         this.scheduleFallbackSnapshot(slot);
         break;
+      case 'down':
+      case 'up': {
+        const x = Math.max(0, Math.min(slot.viewportWidth - 1, action.x * slot.viewportWidth));
+        const y = Math.max(0, Math.min(slot.viewportHeight - 1, action.y * slot.viewportHeight));
+        await activePage.mouse.move(x, y);
+        await activePage.mouse[action.kind]({ button: action.button, clickCount: action.clickCount });
+        break;
+      }
       case 'click': {
         const x = Math.max(0, Math.min(1, action.x)) * slot.viewportWidth;
         const y = Math.max(0, Math.min(1, action.y)) * slot.viewportHeight;

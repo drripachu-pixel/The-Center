@@ -209,6 +209,7 @@ export interface BrowserSlotState {
 }
 
 export type BrowserInputAction =
+  | { kind: 'down' | 'up'; x: number; y: number; button: 'left' | 'middle' | 'right'; clickCount: number }
   | { kind: 'click'; x: number; y: number; button?: 'left' | 'right' | 'middle' }
   | { kind: 'dblclick'; x: number; y: number }
   | { kind: 'move'; x: number; y: number }

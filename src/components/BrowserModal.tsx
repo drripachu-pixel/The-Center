@@ -1,3 +1,4 @@
+import { bindRemotePointer } from '../lib/remotePointer';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -149,18 +150,13 @@ export function BrowserModal({
     };
   }, [account, isRunning, onInput]);
 
-  if (!account) return null;
-
-  const getNormCoords = (e: React.MouseEvent<HTMLDivElement>): { x: number; y: number } | null => {
+  useEffect(() => {
     const el = viewportRef.current;
-    if (!el) return null;
-    const rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    return {
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
-    };
-  };
+    if (!el || !accountId || !isRunning) return;
+    return bindRemotePointer(el, action => onInput(accountId, action));
+  }, [accountId, isRunning, onInput]);
+
+  if (!account) return null;
 
   const handleUrlSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -464,23 +460,7 @@ export function BrowserModal({
             onBlur={() => setViewportFocused(false)}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            onClick={(e) => {
-              viewportRef.current?.focus();
-              if (!isRunning) return;
-              const coords = getNormCoords(e);
-              if (coords) onInput(account.id, { kind: 'click', x: coords.x, y: coords.y, button: 'left' });
-            }}
-            onDoubleClick={(e) => {
-              if (!isRunning) return;
-              const coords = getNormCoords(e);
-              if (coords) onInput(account.id, { kind: 'dblclick', x: coords.x, y: coords.y });
-            }}
-            onContextMenu={(e) => {
-              if (!isRunning) return;
-              e.preventDefault();
-              const coords = getNormCoords(e);
-              if (coords) onInput(account.id, { kind: 'click', x: coords.x, y: coords.y, button: 'right' });
-            }}
+            style={{ touchAction: isRunning ? 'none' : 'auto' }}
             className={`relative bg-[#0A0D12] rounded-lg overflow-hidden outline-none select-none ${
               isVertical
                 ? 'h-[74vh] max-h-[780px] aspect-[9/16] max-w-full'

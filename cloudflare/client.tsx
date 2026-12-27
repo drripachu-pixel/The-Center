@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 let socket:WebSocket|null=null, seq=0, unlocked=false;
 const events=new EventTarget();
-const pending=new Map<number,{resolve:Function,reject:Function}>();
+const pending=new Map<number,{resolve:(result:unknown)=>void,reject:(error:Error)=>void}>();
 function update(ok:boolean){
   unlocked=ok;events.dispatchEvent(new Event('change'));
 }
