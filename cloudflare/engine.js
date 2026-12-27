@@ -48,6 +48,7 @@ async function unwrap(key, ticket) {
 
 export function serve(socket, binding, puppeteer, digest) {
   const dedicated = !!puppeteer.dedicated;
+  const compact = dedicated && puppeteer.small;
   const release = (browser) => (dedicated ? puppeteer.release(browser) : browser.disconnect());
   let onDisconnect;
   const slots = new Map();
@@ -233,7 +234,7 @@ export function serve(socket, binding, puppeteer, digest) {
       version++;
       latest = data;
       if (timer) return;
-      const delay = 85 - (Date.now() - last);
+      const delay = (compact ? 220 : 85) - (Date.now() - last);
       if (delay > 0) timer = setTimeout(render, delay);
       else render();
     }
@@ -247,7 +248,7 @@ export function serve(socket, binding, puppeteer, digest) {
         try {
           const { data } = await cdp.send('Page.captureScreenshot', {
             format: 'jpeg',
-            quality: 65,
+            quality: compact ? 48 : 65,
             fromSurface: true,
           });
           if (current() && version === start) {
@@ -331,7 +332,7 @@ export function serve(socket, binding, puppeteer, digest) {
     s.stream = output;
     await cdp.send('Page.startScreencast', {
       format: 'jpeg',
-      quality: 67,
+      quality: compact ? 44 : 67,
       maxWidth: 960,
       maxHeight: 960,
     });
@@ -461,6 +462,7 @@ export function serve(socket, binding, puppeteer, digest) {
   }
   async function start(id, body) {
     const url = safeUrl(body.url);
+    if (compact && slots.size) throw Error('Stop a browser before launching another on this small server.');
     if (slots.size >= 3) throw Error('Stop a browser before launching another. Maximum 3 active slots.');
     if (!binding) throw Error('Browser service is not connected.');
     if (!engine) {

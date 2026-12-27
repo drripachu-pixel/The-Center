@@ -7,6 +7,7 @@ import { serve } from '../cloudflare/engine.js';
 // Keep the browser process and its private DevTools pipe in this service.
 // Reconnection requires both the access key and the tab's encrypted ticket.
 export function createHost({
+  small = false,
   digest,
   origin,
   executablePath,
@@ -19,24 +20,27 @@ export function createHost({
   const sessions = new Map();
   const ids = new WeakMap();
   let starting = 0;
+  const capacity = small ? 1 : 2;
   const runtime = {
     dedicated: true,
+    small,
     authenticated(ws) {
       clearTimeout(unauthenticated.get(ws));
     },
     id: (browser) => ids.get(browser),
     async limits() {
-      return { allowedBrowserAcquisitions: Math.max(0, 2 - sessions.size - starting) };
+      return { allowedBrowserAcquisitions: Math.max(0, capacity - sessions.size - starting) };
     },
     async launch() {
-      if (sessions.size + starting >= 2) throw Error('Server capacity');
+      if (sessions.size + starting >= capacity) throw Error('Server capacity');
       starting++;
       try {
         const browser = await launch({
           executablePath,
           headless: true,
           pipe: true,
-          args: ['--disable-dev-shm-usage', '--no-first-run', '--disable-background-networking'],
+          args: ['--disable-dev-shm-usage', '--no-first-run', '--disable-background-networking',
+            ...(small ? ['--disable-gpu','--renderer-process-limit=2','--disk-cache-size=16777216'] : [])],
           env: Object.fromEntries(
             ['HOME', 'LANG', 'PATH', 'USER', 'LOGNAME', 'XDG_RUNTIME_DIR', 'TMPDIR']
               .filter((k) => process.env[k])

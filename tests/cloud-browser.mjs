@@ -143,6 +143,7 @@ if (dedicated) {
     .slice(0, 40);
   const digest = createHash('sha256').update(secret).digest('hex');
   host = createHost({
+    small: !!process.env.TEST_SMALL,
     digest,
     origin: base,
     executablePath,
@@ -330,7 +331,7 @@ try {
   await button('Close Popup').click();
   await ready('Clicked');
   console.log('PASS refresh and explicit popup close');
-  if (host) {
+  if (host && !process.env.TEST_SMALL) {
     await fixturePage.evaluate(() => localStorage.setItem('slot-only', 'private'));
     await button('Close browser window').click();
     await p.getByLabel('Address or search for Slot 2', { exact: true }).fill(base + '/test');

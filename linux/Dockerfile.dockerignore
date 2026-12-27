@@ -1,0 +1,9 @@
+**
+!linux/
+!linux/Dockerfile
+!linux/host.mjs
+!linux/start.mjs
+!linux/package.json
+!linux/package-lock.json
+!cloudflare/
+!cloudflare/engine.js

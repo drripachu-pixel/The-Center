@@ -34,3 +34,10 @@ jobs:
           terraform fmt -check main.tf
           terraform init -backend=false -input=false
           terraform validate
+      - name: Build the managed browser container and check its endpoint
+        run: |
+          docker build -f linux/Dockerfile -t center-host .
+          docker run -d --rm --name center-test -p 127.0.0.1:10312:10000 \
+            -e CENTER_ACCESS_HASH="$(openssl rand -hex 32)" -e CENTER_SMALL_HOST=1 center-host
+          curl --retry 8 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:10312/health | grep 'Center online'
+          docker stop center-test

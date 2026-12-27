@@ -203,8 +203,12 @@ function LinuxSetup() {
       </div>
       {code && (
         <div className="space-y-2 leading-relaxed">
-          <p>Copy this setup code into the stack’s access_hash field. Keep your original key private.</p>
+          <p>Keep your original key private. Copy the setup code below only to your chosen host.</p>
           <code className="block break-all select-all text-blue-200">{code}</code>
+          <p>
+            <a target="_blank" rel="noopener noreferrer" className="underline text-blue-200" href="https://render.com/deploy?repo=https://github.com/drripachu-pixel/The-Center">Create a free Render server</a>{' '}
+            for one active slot. Paste the code into CENTER_ACCESS_HASH. Use a free workspace without a payment method to prevent bandwidth charges. Enter the resulting onrender.com hostname below.
+          </p>
           <p>
             <a
               target="_blank"
@@ -214,7 +218,7 @@ function LinuxSetup() {
             >
               Open Oracle Cloud setup
             </a>{' '}
-            in your home region. Review the certificate terms, remaining Always Free capacity and plan
+            for up to three slots. Paste the code into access_hash in your home region. Review the certificate terms, remaining Always Free capacity and plan
             before applying. Skip this step if you already have a server.
           </p>
           <p>
@@ -372,7 +376,7 @@ export function CloudAccess() {
       )}
       {linuxHost ? (
         <p className="mt-2">
-          Linux server · {linuxHost} · Up to 3 isolated slots. No Cloudflare browser minutes used. If the
+          Linux server · {linuxHost} · {linuxHost.endsWith('.onrender.com') ? 'One active slot on a small server.' : 'Up to 3 isolated slots.'} No Cloudflare browser minutes used. If the
           address is incorrect, choose Web browsing and reconnect under Linux server.
         </p>
       ) : exhausted ? (

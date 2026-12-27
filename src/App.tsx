@@ -1,4 +1,4 @@
-import { direct, currentWindow } from './lib/browsing';
+import { direct, currentWindow, linuxHost } from './lib/browsing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
@@ -826,7 +826,7 @@ export default function App() {
                           9:16
                         </button>
                       </div>
-                      {!direct && <button
+                      {!direct && !linuxHost?.endsWith('.onrender.com') && <button
                         type="button"
                         disabled={browserBulkBusy}
                         onClick={() => handleBulkBrowsers('start_all')}

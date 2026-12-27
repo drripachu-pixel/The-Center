@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: center-browser
+    runtime: docker
+    plan: free
+    dockerfilePath: ./linux/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: CENTER_ORIGIN
+        value: https://the-center.pages.dev
+      - key: CENTER_ACCESS_HASH
+        sync: false
+      - key: CENTER_SMALL_HOST
+        value: "1"

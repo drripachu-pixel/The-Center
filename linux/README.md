@@ -19,3 +19,9 @@ Use Node 22 or newer, Chromium with its sandbox enabled and a non-root service u
 ## Test
 
 Install root and linux dependencies, run node cloudflare/build.mjs and install Playwright Chromium. Run TEST_LINUX=1 node tests/cloud-browser.mjs to exercise the Linux backend. Omit TEST_LINUX to test the Cloudflare adapter with a simulated binding. Both tests use a loopback site and synthetic sign-in data. TEST_IDLE=155 adds a longer idle check. The test runner needs no cloud credentials.
+
+## Small managed container
+
+[Create the Center browser service on Render](https://render.com/deploy?repo=https://github.com/drripachu-pixel/The-Center) using a free Hobby workspace without a linked payment method. Paste the setup code from Center into CENTER_ACCESS_HASH. Add the resulting onrender.com hostname under Linux server in Center. The blueprint selects one free instance and no paid storage, with automatic deploys off. For a different managed host use linux/Dockerfile with the repository root as its build context and HTTPS ingress.
+
+This configuration limits memory use to one active slot and reduces frame rate to conserve bandwidth. Host restarts clear sign-ins. Free hosting has bandwidth and memory constraints, and large websites may exceed them. The host must support sandboxed Chromium. If the host cannot start it, use a Linux VM with sandbox support. Do not disable Chromium's sandbox for browsing.
