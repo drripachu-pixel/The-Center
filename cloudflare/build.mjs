@@ -1,0 +1,79 @@
+// Cloudflare-only build. All modifications happen in a disposable copy.
+import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
+const dir = fs.mkdtempSync('.web-build-');
+for (const f of ['src','public','index.html','vite.config.ts','tsconfig.json']) {
+  if (fs.existsSync(f)) fs.cpSync(f,dir+'/'+f,{recursive:true});
+}
+process.chdir(dir);
+function patch(file,from,to) {
+  const src=fs.readFileSync(file,'utf8');
+  if(!src.includes(from)) throw Error('Review web integration in '+file);
+  fs.writeFileSync(file,src.replace(from,to));
+}
+patch('src/App.tsx','    connect();', '    // No server events in browser storage mode.');
+patch('src/lib/useBrowserStream.ts','    connect();','    // Desktop streaming is local to Windows.');
+patch('src/App.tsx','Reconnecting...', 'Browser storage');
+patch('src/App.tsx','<main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">', `$&
+<section className="mb-5 rounded-xl border border-blue-400/25 bg-blue-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+<div className="text-xs text-slate-300"><strong className="block text-sm text-white mb-1">Web edition · Saved only in this browser</strong>
+Use Windows for live browsers, automation, private notes, TikTok sync and AI. Clearing site data erases local work.</div>
+<a className="rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white px-4 py-2" href="https://github.com/drripachu-pixel/The-Center/archive/refs/heads/windows-download.zip">Download for Windows ↓</a>
+<details className="text-xs text-slate-300 w-full"><summary className="cursor-pointer">Windows setup</summary>Install Node.js 24 LTS, extract the ZIP, then double-click Start-Center.cmd. Keep its window open. Windows data is separate.</details>
+</section>`);
+patch('src/lib/api.ts','  const headers = new Headers(options.headers);','  return localRequest(path,options) as T;\n  const headers = new Headers(options.headers);');
+fs.appendFileSync('src/lib/api.ts','\n'+localRequest.toString());
+function localRequest(path,options={}) {
+  const key='center.web.v1', now=new Date().toISOString();
+  const uuid=()=>crypto.randomUUID();
+  const account=i=>({id:uuid(),slotIndex:i,displayName:'Slot '+i,handle:'',niche:'',googleEmail:'',browserProfile:'',profileUrl:'',avatarUrl:null,avatarInitials:'S'+i,avatarTone:'blue',configured:false,connectionStatus:'disconnected',sessionExpiresAt:new Date(Date.now()+86400000).toISOString(),workflowMode:'Idle',sessionState:'idle',targetDurationMinutes:60,elapsedSeconds:0,sessionStartedAt:null,lastActivityText:'Ready',lastActivityAt:now,errorMessage:null,notes:'',hasPrivateNote:false,followers:0,videoCount:0,totalLikes:0,avgEngagementRate:0,tiktokConnected:false,lastSyncedAt:null,createdAt:now,updatedAt:now});
+  const raw=localStorage.getItem(key);
+  const db=raw?JSON.parse(raw):{accounts:Array.from({length:8},(_,i)=>account(i+1)),comments:[],metrics:[],templates:[],schedules:[],auditLogs:[]};
+  const save=()=>localStorage.setItem(key,JSON.stringify(db));
+  if(!raw)save();
+  const security={passcodeConfigured:false,envPasscodeActive:false,isLocked:false,authenticated:false,vaultKeySource:'ephemeral',expiringSoonCount:0,expiredCount:0};
+  const system={hostname:'Browser only',platform:'Web',nodeVersion:'N/A',uptimeSeconds:Math.floor(performance.now()/1000),cpuLoad1m:0,cpuCount:0,memoryUsedBytes:0,memoryTotalBytes:0,dbSizeBytes:new Blob([raw||'']).size,wsClients:0,activeSessions:db.accounts.filter(a=>a.sessionState==='running').length,vaultKeyPersistent:false,sampledAt:now};
+  if(path==='/api/bootstrap')return {...db,system,security};
+  if(path==='/api/tiktok/config')return {configured:false,redirectUri:''};
+  if(path==='/api/security/status')return security;
+  if(path==='/api/browsers'||path==='/api/browsers/viewport')return {browsers:[]};
+  const [,,kind,id,action]=path.split('/');
+  const body=JSON.parse(options.body||'{}'), method=options.method||'GET';
+  const rows=db[kind];
+  const desktop=()=>{throw Error('This feature needs the Windows version. Download it at the top of the dashboard.')};
+  if(!['accounts','comments','metrics','templates','schedules'].includes(kind))desktop();
+  let item=rows.find(r=>r.id===id);
+  if(action==='videos')return {videos:[]};
+  if(action==='private-note'&&method==='GET')return {note:'',encrypted:false,vaultKeySource:'ephemeral'};
+  if(body.profileUrl && !/^https?:\/\//i.test(body.profileUrl))throw Error('Use an https:// profile URL.');
+  if(action==='session'||id==='bulk-session'){
+    const op=body.action.split('_')[0];
+    for(const a of item?[item]:id==='bulk-session'?rows:[]){
+      if(a.sessionStartedAt)a.elapsedSeconds+=Math.max(0,Math.floor((Date.now()-Date.parse(a.sessionStartedAt))/1000));
+      if(op==='reset')a.elapsedSeconds=0;
+      a.sessionStartedAt=op==='start'?now:null;
+      a.sessionState=({start:'running',stop:'stopped',pause:'paused',reset:'idle'})[op];
+      a.workflowMode=body.workflowMode||a.workflowMode;
+      a.lastActivityAt=now;a.lastActivityText='Timer: '+op;
+    }
+    save();return item||rows;
+  }
+  if(action)desktop();
+  if(method==='POST'&&!id){
+    item={...(kind==='accounts'?account(Math.max(0,...rows.map(a=>a.slotIndex))+1):{}),...body,id:uuid(),createdAt:now,updatedAt:now};
+    if(kind==='metrics')item.engagementRate=item.views?100*(+item.likes + +item.comments + +item.shares)/item.views:0;
+    rows.push(item);
+  }else if(method==='PATCH'&&item)Object.assign(item,body,{updatedAt:now});
+  else if(method==='DELETE'&&item){rows.splice(rows.indexOf(item),1);save();return {deleted:true};}
+  else desktop();
+  if(kind==='accounts'){
+    item.configured=true;item.avatarInitials=(item.displayName||item.handle||'S').slice(0,2).toUpperCase();
+  }
+  save();return item;
+}
+fs.writeFileSync('package.json',JSON.stringify({private:true,type:'module',dependencies:{
+  react:'^19.0.0','react-dom':'^19.0.0',vite:'^6.4.0','@vitejs/plugin-react':'^4.4.0','@tailwindcss/vite':'^4.1.0',tailwindcss:'^4.1.0','lucide-react':'^0.577.0',recharts:'^3.0.0','react-is':'^19.0.0',zod:'^4.0.0'
+}}));
+execFileSync('npm',['install','--no-audit','--no-fund'],{stdio:'inherit'});
+execFileSync('node_modules/.bin/vite',['build'],{stdio:'inherit'});
+fs.cpSync('dist','../web-dist',{recursive:true});
