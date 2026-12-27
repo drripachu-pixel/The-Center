@@ -1411,7 +1411,7 @@ async function startServer(): Promise<void> {
     });
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, process.env.CENTER_LOCAL_ONLY === '1' ? '127.0.0.1' : '0.0.0.0', () => {
     console.log(`PulseDeck server listening on http://localhost:${PORT}`);
   });
 
