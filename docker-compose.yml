@@ -11,6 +11,9 @@ services:
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       ADMIN_PASSCODE: "${ADMIN_PASSCODE:-}"
       VAULT_ENCRYPTION_KEY: "${VAULT_ENCRYPTION_KEY:-}"
+      TIKTOK_CLIENT_KEY: "${TIKTOK_CLIENT_KEY:-}"
+      TIKTOK_CLIENT_SECRET: "${TIKTOK_CLIENT_SECRET:-}"
+      BROWSER_HEADLESS: "${BROWSER_HEADLESS:-true}"
     volumes:
       - pulsedeck_data:/app/data
 
