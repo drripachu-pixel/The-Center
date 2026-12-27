@@ -1,3 +1,4 @@
+import { direct } from './browsing';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   BrowserInputAction,
@@ -118,7 +119,7 @@ export function useBrowserStream(onError?: (msg: string) => void): BrowserStream
       };
     };
 
-    connect();
+    if (!direct) connect();
 
     return () => {
       closed = true;

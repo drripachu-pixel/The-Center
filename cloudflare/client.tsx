@@ -1,3 +1,4 @@
+import { direct } from '../src/lib/browsing';
 import { useEffect, useState } from 'react';
 let socket: WebSocket | null = null,
   seq = 0,
@@ -149,6 +150,25 @@ export function CloudAccess() {
     }, 30000);
     return () => window.clearInterval(timer);
   }, []);
+  const toggleMode = () => {
+    if (running) return;
+    if (direct) sessionStorage.setItem('center.mode', 'cloud');
+    else {
+      sessionStorage.removeItem('center.mode');
+      sessionStorage.removeItem('center.unlock');
+      sessionStorage.removeItem(ticketName);
+    }
+    location.reload();
+  };
+  if (direct) return (
+    <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-400/25 bg-blue-500/10 p-4 text-xs text-slate-300">
+      <div>
+        <strong className="text-sm text-white">Web browsing</strong>
+        <p className="mt-1">No timer or key. Windows share this browser’s sign-ins. Choose cloud slots for separate accounts.</p>
+      </div>
+      <button type="button" onClick={toggleMode} className="px-3 py-2 rounded-lg bg-slate-800 text-blue-200 hover:bg-slate-700">Cloud slots</button>
+    </section>
+  );
   const exhausted = unlocked && usedSeconds !== null && usedSeconds >= 600;
   const reset = new Date();
   reset.setUTCHours(24, 0, 0, 0);
@@ -166,6 +186,7 @@ export function CloudAccess() {
               ? 'Unlock cloud browsers'
               : 'Connecting to Cloudflare…'}
         </strong>
+        {!running && <button type="button" onClick={toggleMode} className="text-blue-200 underline">Web browsing</button>}
         {unlocked ? (
           <button onClick={lock}>Stop and lock</button>
         ) : (
@@ -206,8 +227,7 @@ export function CloudAccess() {
       {exhausted ? (
         <p role="status" className="mt-2 text-amber-200">
           Cloudflare's 10 daily minutes are used. Resets at{' '}
-          {reset.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} your time. Use
-          Open in new tab to sign in directly now.
+          {reset.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} your time. Select Web browsing for windows without a timer.
         </p>
       ) : (
         <p className="mt-2">

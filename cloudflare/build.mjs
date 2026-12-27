@@ -15,6 +15,7 @@ function patch(file,from,to) {
 }
 patch('src/App.tsx','    connect();', '    // No server events in browser storage mode.');
 fs.copyFileSync('../cloudflare/client.tsx','src/lib/cloud.tsx');
+patch('src/lib/cloud.tsx', '../src/lib/browsing', './browsing');
 fs.copyFileSync('../cloudflare/browser.js','browser.js');
 patch('src/lib/useBrowserStream.ts','ws.binaryType =', 'link(ws); ws.binaryType =');
 patch('src/lib/useBrowserStream.ts','ws.send(JSON.stringify(event));','input(event);');
@@ -84,6 +85,7 @@ fs.writeFileSync('package.json',JSON.stringify({private:true,type:'module',depen
   '@cloudflare/puppeteer':'3.0.0',esbuild:'^0.28.0',react:'^19.0.0','react-dom':'^19.0.0',vite:'^6.4.0','@vitejs/plugin-react':'^4.4.0','@tailwindcss/vite':'^4.1.0',tailwindcss:'^4.1.0','lucide-react':'^0.577.0',recharts:'^3.0.0','react-is':'^19.0.0',zod:'^4.0.0','vite-plugin-pwa':'^2.0.0'
 }}));
 execFileSync('npm',['install','--no-audit','--no-fund'],{stdio:'inherit'});
+process.env.VITE_CENTER_WEB='1';
 execFileSync('node_modules/.bin/vite',['build'],{stdio:'inherit'});
 fs.cpSync('dist','../web-dist',{recursive:true});
 

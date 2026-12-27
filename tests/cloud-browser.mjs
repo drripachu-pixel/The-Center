@@ -131,7 +131,21 @@ try {
   p.on('pageerror', (e) => console.log(e.message));
   await p.goto(base);
   const button = (name) => p.getByRole('button', { name, exact: true });
-  const draft = p.getByPlaceholder('https://duckduckgo.com').first();
+  const draft = p.getByLabel('Address or search for Slot 1', {exact: true});
+  await draft.fill('cats in hats');
+  assert.equal(await p.getByRole('link',{name:'Open in new tab'}).first().getAttribute('href'), 'https://duckduckgo.com/?q=cats%20in%20hats');
+  await draft.fill(base + '/test');
+  const [native] = await Promise.all([p.waitForEvent('popup'), draft.press('Enter')]);
+  await native.waitForURL(base + '/test');
+  assert.equal(await native.evaluate(() => window.opener), null);
+  await native.getByText('Click',{exact:true}).click();
+  await button('Show window').click();
+  assert.equal(await native.title(), 'Clicked');
+  assert.equal(connections,0);
+  await button('Stop Slot 1 browser').click();
+  await button('Open window').first().waitFor();
+  console.log('PASS direct search, click, refocus, no socket');
+
   await draft.fill(base + '/test');
   const link = p.getByRole('link', { name: 'Open in new tab' }).first();
   assert.equal(await link.getAttribute('href'), base + '/test');
@@ -141,6 +155,7 @@ try {
   await direct.close();
   assert.equal(launches, 0);
   console.log('PASS direct tab without cloud time');
+  await button('Cloud slots').click();
   await p.getByPlaceholder('Private browser key').fill(key);
   await button('Unlock').click();
   await p.getByText('Cloud browsers ready').waitFor();

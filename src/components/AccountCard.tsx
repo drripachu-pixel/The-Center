@@ -1,3 +1,4 @@
+import { currentWindow, destination, direct, openWindow } from '../lib/browsing';
 import { useState } from 'react';
 import {
   Globe,
@@ -68,7 +69,10 @@ export function AccountCard({
     account.configured && account.profileUrl
       ? account.profileUrl
       : 'https://duckduckgo.com';
-  const [urlDraft, setUrlDraft] = useState(defaultUrl);
+  const [draft, setUrlDraft] = useState<string>();
+  const urlDraft = draft ?? (direct && !account.profileUrl ? '' : defaultUrl);
+  const [error, setError] = useState('');
+  const native = direct ? currentWindow(account.id) : undefined;
 
   const status = browserState?.status ?? 'stopped';
   const isRunning = status === 'running';
@@ -81,14 +85,15 @@ export function AccountCard({
   const sess = sessionStateLabel(account.sessionState);
   const isTimerRunning = account.sessionState === 'running';
   const hostLabel = formatHost(browserState?.url);
-  const directUrl = (() => {
-    const address = urlDraft.trim();
-    try {
-      const url = new URL(address.includes('://') ? address : 'https://' + address);
-      if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href;
-    } catch {}
-    return undefined;
-  })();
+  const directUrl = destination(urlDraft);
+  const launch = () => {
+    if (!directUrl) return setError('Use a web address or search words.');
+    setError('');
+    if (direct) {
+      if (!openWindow(account.id, directUrl, aspectRatio, account.slotIndex))
+        setError('Window blocked. Use Open in new tab below.');
+    } else onStartBrowser(account.id, directUrl, aspectRatio);
+  };
 
   return (
     <article className="bg-[#11161E] border border-[#222B38] hover:border-[#2E3A4B] rounded-xl overflow-hidden flex flex-col transition-colors duration-150">
@@ -97,7 +102,7 @@ export function AccountCard({
         <div className="flex items-center gap-2 min-w-0">
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
-              isRunning
+              isRunning || native
                 ? 'bg-emerald-400'
                 : isStarting
                   ? 'bg-amber-400 animate-pulse'
@@ -133,7 +138,7 @@ export function AccountCard({
           >
             {isVertical ? <Smartphone className="w-3.5 h-3.5" /> : <Monitor className="w-3.5 h-3.5" />}
           </button>
-          <button
+          {!direct && <button
             type="button"
             onClick={() => onExpandBrowser(account)}
             title="Expand interactive browser"
@@ -141,11 +146,11 @@ export function AccountCard({
             className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-[#1A2332] transition-colors"
           >
             <Maximize2 className="w-3.5 h-3.5" />
-          </button>
-          {isRunning ? (
+          </button>}
+          {isRunning || native ? (
             <button
               type="button"
-              onClick={() => onStopBrowser(account.id)}
+              onClick={() => native ? native.close() : onStopBrowser(account.id)}
               title="Stop browser"
               aria-label={`Stop ${account.displayName} browser`}
               className="p-1.5 rounded-md text-slate-300 hover:text-red-300 hover:bg-[#1A2332] transition-colors"
@@ -156,8 +161,8 @@ export function AccountCard({
             <button
               type="button"
               disabled={isStarting}
-              onClick={() => onStartBrowser(account.id, urlDraft, aspectRatio)}
-              title="Launch browser"
+              onClick={launch}
+              title={direct ? "Open window" : "Launch cloud browser"}
               aria-label={`Launch ${account.displayName} browser`}
               className="p-1.5 rounded-md text-blue-400 hover:text-blue-300 hover:bg-[#1A2332] disabled:opacity-40 transition-colors"
             >
@@ -171,7 +176,7 @@ export function AccountCard({
       <div className="bg-[#06080C] border-b border-[#222B38] flex items-center justify-center overflow-hidden">
         <div
           className={`relative overflow-hidden group ${
-            isVertical ? 'w-full max-w-[250px] aspect-[9/16]' : 'w-full aspect-video'
+            isVertical ? 'w-full max-w-[250px] aspect-[9/16]' : 'w-full aspect-video min-h-[178px]'
           }`}
         >
           {isRunning ? (
@@ -201,18 +206,24 @@ export function AccountCard({
             </div>
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center gap-2.5 p-3">
-              <Globe className="w-6 h-6 text-slate-600" />
+              {native ? (
+                <button className="text-emerald-300 text-xs hover:underline" type="button" onClick={() => native.focus()}>
+                  Show window
+                </button>
+              ) : <Globe className="w-6 h-6 text-slate-600" />}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  onStartBrowser(account.id, urlDraft, aspectRatio);
+                  launch();
                 }}
                 className="w-full max-w-[220px] flex flex-col gap-2"
               >
                 <input
                   value={urlDraft}
-                  onChange={(e) => setUrlDraft(e.target.value)}
-                  placeholder="https://duckduckgo.com"
+                  aria-label={`Address or search for ${account.displayName}`}
+                  autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                  onChange={(e) => { setUrlDraft(e.target.value); setError(''); }}
+                  placeholder={direct ? "Search or enter address" : "https://duckduckgo.com"}
                   className="w-full bg-[#11161E] border border-[#222B38] focus:border-blue-500 rounded-md px-2.5 py-1.5 text-[11px] font-mono text-slate-200 focus:outline-none"
                 />
                 <button
@@ -220,9 +231,10 @@ export function AccountCard({
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors"
                 >
                   <Play className="w-3 h-3" />
-                  Launch cloud ({aspectRatio})
+                  {direct ? native ? 'Go' : 'Open window' : `Launch cloud (${aspectRatio})`}
                 </button>
               </form>
+              {error && <span role="alert" className="text-center text-[11px] text-amber-300">{error}</span>}
               {browserState?.hasSavedSession && (
                 <span className="text-[10px] text-emerald-400/90">Saved session ready</span>
               )}
