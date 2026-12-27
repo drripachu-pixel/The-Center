@@ -79,6 +79,8 @@ export function LiveFrameCanvas({
     const handleFrame = (blob: Blob | null) => {
       if (disposed) return;
       if (!blob) {
+        drawnSeq = ++latestSeq;
+        pendingBlob = null;
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext('2d');
         if (canvas && ctx) {

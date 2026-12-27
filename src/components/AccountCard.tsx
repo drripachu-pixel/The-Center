@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Globe,
+  ExternalLink,
   Loader2,
   Maximize2,
   Monitor,
@@ -64,7 +65,7 @@ export function AccountCard({
   onInspect,
 }: AccountCardProps) {
   const defaultUrl =
-    account.configured && account.profileUrl && !account.profileUrl.includes('/login')
+    account.configured && account.profileUrl
       ? account.profileUrl
       : 'https://duckduckgo.com';
   const [urlDraft, setUrlDraft] = useState(defaultUrl);
@@ -80,6 +81,14 @@ export function AccountCard({
   const sess = sessionStateLabel(account.sessionState);
   const isTimerRunning = account.sessionState === 'running';
   const hostLabel = formatHost(browserState?.url);
+  const directUrl = (() => {
+    const address = urlDraft.trim();
+    try {
+      const url = new URL(address.includes('://') ? address : 'https://' + address);
+      if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+    } catch {}
+    return undefined;
+  })();
 
   return (
     <article className="bg-[#11161E] border border-[#222B38] hover:border-[#2E3A4B] rounded-xl overflow-hidden flex flex-col transition-colors duration-150">
@@ -137,7 +146,7 @@ export function AccountCard({
             <button
               type="button"
               onClick={() => onStopBrowser(account.id)}
-              title="Stop browser (saves session)"
+              title="Stop browser"
               aria-label={`Stop ${account.displayName} browser`}
               className="p-1.5 rounded-md text-slate-300 hover:text-red-300 hover:bg-[#1A2332] transition-colors"
             >
@@ -211,7 +220,7 @@ export function AccountCard({
                   className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors"
                 >
                   <Play className="w-3 h-3" />
-                  Launch ({aspectRatio})
+                  Launch cloud ({aspectRatio})
                 </button>
               </form>
               {browserState?.hasSavedSession && (
@@ -227,6 +236,11 @@ export function AccountCard({
         </div>
       </div>
 
+      {!isRunning && directUrl && (
+        <a className="flex items-center justify-center gap-1.5 text-xs px-3 py-2 text-blue-300 hover:text-white border-b border-[#222B38]" href={directUrl} target="_blank" rel="noopener noreferrer" title="Uses your regular browser and sign-in">
+          <ExternalLink className="w-3.5 h-3.5" /> Open in new tab
+        </a>
+      )}
       {/* Compact session & profile footer */}
       <div className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1.5 min-w-0">

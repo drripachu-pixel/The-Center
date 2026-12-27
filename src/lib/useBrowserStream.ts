@@ -97,6 +97,10 @@ export function useBrowserStream(onError?: (msg: string) => void): BrowserStream
               return next;
             });
           } else if (msg.type === 'browser:state') {
+            if (msg.payload.status==='stopped' || msg.payload.status==='starting') {
+              frameBlobsRef.current.delete(msg.payload.accountId);
+              notifyFrameListeners(msg.payload.accountId,null);
+            }
             setStates((prev) => ({ ...prev, [msg.payload.accountId]: msg.payload }));
           } else if (msg.type === 'browser:error' && msg.error) {
             onErrorRef.current?.(msg.error);
@@ -108,6 +112,7 @@ export function useBrowserStream(onError?: (msg: string) => void): BrowserStream
 
       ws.onclose = () => {
         if (closed) return;
+        frameBlobsRef.current.clear();
         setConnected(false);
         reconnectTimer = window.setTimeout(connect, 1500);
       };
@@ -122,7 +127,7 @@ export function useBrowserStream(onError?: (msg: string) => void): BrowserStream
       socketRef.current = null;
       frameBlobsRef.current.clear();
     };
-  }, [setBinaryFrame]);
+  }, [setBinaryFrame,notifyFrameListeners]);
 
   const subscribe = useCallback(
     (accountId: string, mode: 'thumb' | 'full') => {

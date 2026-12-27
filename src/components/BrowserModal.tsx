@@ -78,7 +78,8 @@ export function BrowserModal({
   onInput,
 }: BrowserModalProps) {
   const [urlInput, setUrlInput] = useState('https://duckduckgo.com');
-  const [editingUrl, setEditingUrl] = useState(false);
+  const editingUrl = useRef(false);
+  const typingRef = useRef<HTMLInputElement>(null);
   const [viewportFocused, setViewportFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -103,10 +104,10 @@ export function BrowserModal({
   }, [accountId, subscribe]);
 
   useEffect(() => {
-    if (!editingUrl && browserState?.url) {
+    if (!editingUrl.current && browserState?.url && browserState.url!=='about:blank') {
       setUrlInput(browserState.url);
     }
-  }, [browserState?.url, editingUrl]);
+  }, [browserState?.url, accountId]);
 
   useEffect(() => {
     if (!account) return;
@@ -156,11 +157,15 @@ export function BrowserModal({
     return bindRemotePointer(el, action => onInput(accountId, action));
   }, [accountId, isRunning, onInput]);
 
+  useEffect(() => {
+    if (isRunning && !editingUrl.current) viewportRef.current?.focus({preventScroll:true});
+  }, [isRunning, accountId, browserState?.popupCount]);
+
   if (!account) return null;
 
   const handleUrlSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setEditingUrl(false);
+    editingUrl.current = false;
     setBusy(true);
     try {
       if (isRunning) {
@@ -194,13 +199,13 @@ export function BrowserModal({
     if ((e.ctrlKey || e.metaKey) && ['a', 'c', 'x', 'v'].includes(e.key.toLowerCase())) {
       if (e.key.toLowerCase() === 'v') return;
       e.preventDefault();
-      const mod = e.metaKey ? 'Meta' : 'Control';
+      const mod = 'Control';
       onInput(account.id, { kind: 'key', key: `${mod}+${e.key.toLowerCase()}` });
       return;
     }
     if (SPECIAL_KEYS.has(e.key)) {
       e.preventDefault();
-      onInput(account.id, { kind: 'key', key: e.key });
+      onInput(account.id, { kind: 'key', key: e.shiftKey ? 'Shift+' + e.key : e.key });
       return;
     }
     if (e.key === ' ') {
@@ -361,8 +366,8 @@ export function BrowserModal({
               <Globe className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 value={urlInput}
-                onFocus={() => setEditingUrl(true)}
-                onBlur={() => setEditingUrl(false)}
+                onFocus={() => { editingUrl.current = true; }}
+                onBlur={() => { editingUrl.current = false; }}
                 onChange={(e) => setUrlInput(e.target.value)}
                 placeholder="Enter URL or search (e.g. google.com)"
                 className="w-full bg-[#0A0D12] border border-[#222B38] focus:border-blue-500 rounded-lg pl-8 pr-3 py-1.5 text-xs font-mono text-slate-100 focus:outline-none"
@@ -412,6 +417,7 @@ export function BrowserModal({
               {s.label}
             </button>
           ))}
+          {isRunning && <button type="button" className="px-2.5 py-1 rounded text-blue-200 bg-[#171E29] text-[11px] whitespace-nowrap" onClick={() => typingRef.current?.focus()}>Keyboard</button>}
           <span className="ml-auto text-[11px] text-slate-500 whitespace-nowrap pl-3 hidden sm:inline">
             {viewportFocused
               ? 'Keyboard & mouse active'
@@ -423,7 +429,7 @@ export function BrowserModal({
         {browserState?.url?.includes('google.com/sorry') && (
           <div className="px-4 py-1.5 bg-amber-500/10 border-b border-amber-500/25 flex items-center justify-between gap-2 text-xs">
             <span className="text-amber-200 truncate">
-              Google rate-limits this cloud server IP (HTTP 429). Use DuckDuckGo/Bing here, or run locally with BROWSER_HEADLESS=false for Google sign-in.
+              Google is limiting access from this cloud browser. Try signing in through your regular browser.
             </span>
             <button
               type="button"
@@ -451,8 +457,21 @@ export function BrowserModal({
           </div>
         )}
 
+        {isRunning && <input ref={typingRef} aria-label="Remote keyboard" type="password" autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} className="sr-only"
+          onKeyDown={e=>{
+            if (SPECIAL_KEYS.has(e.key)) {
+              e.preventDefault();
+              onInput(account.id,{kind:'key',key:e.key});
+            }
+          }}
+          onInput={e=>{
+            const field=e.currentTarget;
+            if(field.value)onInput(account.id,{kind:'type',text:field.value});
+            field.value='';
+          }}
+        />}
         {/* Live browser viewport */}
-        <div className="flex-1 bg-[#05070A] flex items-center justify-center p-2 overflow-auto">
+        <div className="flex-1 min-h-0 bg-[#05070A] flex items-center justify-center p-2 overflow-hidden">
           <div
             ref={viewportRef}
             tabIndex={0}
@@ -463,8 +482,8 @@ export function BrowserModal({
             style={{ touchAction: isRunning ? 'none' : 'auto' }}
             className={`relative bg-[#0A0D12] rounded-lg overflow-hidden outline-none select-none ${
               isVertical
-                ? 'h-[74vh] max-h-[780px] aspect-[9/16] max-w-full'
-                : 'w-full max-w-[1180px] aspect-video'
+                ? 'h-[min(72dvh,calc(94dvh-200px))] max-h-[780px] aspect-[9/16] max-w-full'
+                : 'w-full max-w-[1180px] aspect-video max-h-[max(110px,calc(94dvh-185px))]'
             } ${viewportFocused ? 'ring-2 ring-blue-500/70' : 'ring-1 ring-[#222B38]'}`}
           >
             {isRunning ? (
@@ -472,7 +491,7 @@ export function BrowserModal({
                 accountId={account.id}
                 stream={stream}
                 ariaLabel={`Live browser view for ${account.displayName}`}
-                className="w-full h-full object-contain cursor-pointer block"
+                className="w-full h-full object-contain cursor-default block"
               />
             ) : isStarting ? (
               <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-slate-300">
