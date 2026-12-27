@@ -1,0 +1,139 @@
+#!/bin/bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+export PATH=/snap/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+retry() {
+  for attempt in 1 2 3 4 5; do
+    if "$@"; then return 0; fi
+    sleep 15
+  done
+  return 1
+}
+retry apt-get update
+retry apt-get install -y nginx curl ca-certificates snapd iptables
+retry snap wait system seed.loaded
+retry snap install node --classic --channel=24/stable
+retry snap install chromium
+retry snap install certbot --classic
+useradd -m -s /bin/bash center
+mkdir -p /opt/center/{cloudflare,linux}
+cd /opt/center/linux
+cat >package.json <<'MANIFEST'
+${manifest}
+MANIFEST
+cat >package-lock.json <<'LOCK'
+${lock}
+LOCK
+cat >host.mjs <<'HOST'
+${host}
+HOST
+cat >start.mjs <<'ENTRY'
+${entry}
+ENTRY
+cat >../cloudflare/engine.js <<'ENGINE'
+${engine}
+ENGINE
+# Keep the shared engine in an ES module package.
+echo '{"type":"module"}' > ../package.json
+retry /snap/bin/npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+# HTTPS and ACME only. Keep metadata and internal networks unreachable by
+# the unprivileged browser account. Allow the local resolver and nginx replies.
+cat >/usr/local/sbin/center-firewall <<'RULES'
+#!/bin/bash
+set -eu
+iptables -C INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT 2>/dev/null ||
+  iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
+iptables -N CENTER 2>/dev/null || true
+iptables -F CENTER
+iptables -A CENTER -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+for proto in udp tcp; do
+  iptables -A CENTER -d 127.0.0.53 -p "$proto" --dport 53 -j ACCEPT
+done
+for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4; do
+  iptables -A CENTER -d "$net" -j REJECT
+done
+iptables -A CENTER -p tcp -m multiport --dports 80,443 -j ACCEPT
+iptables -A CENTER -p udp --dport 443 -j ACCEPT
+iptables -A CENTER -j REJECT
+iptables -C OUTPUT -m owner --uid-owner center -j CENTER 2>/dev/null ||
+  iptables -I OUTPUT -m owner --uid-owner center -j CENTER
+ip6tables -C OUTPUT -m owner --uid-owner center -j REJECT 2>/dev/null ||
+  ip6tables -I OUTPUT -m owner --uid-owner center -j REJECT
+RULES
+chmod 755 /usr/local/sbin/center-firewall
+cat >/etc/systemd/system/center-firewall.service <<'UNIT'
+[Unit]
+Description=Center network boundaries
+After=network-online.target netfilter-persistent.service
+Before=nginx.service
+[Service]
+Type=oneshot
+RemainAfterExit=true
+ExecStart=/usr/local/sbin/center-firewall
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now center-firewall
+# User services give Chromium Snap its own user session and writable home.
+mkdir -p /etc/systemd/user
+cat >/etc/systemd/user/center.service <<'UNIT'
+[Unit]
+Description=Center browser host
+ConditionUser=center
+[Service]
+WorkingDirectory=/opt/center/linux
+Environment=CENTER_ACCESS_HASH=${hash}
+Environment=PATH=/snap/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/snap/bin/node /opt/center/linux/start.mjs
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=default.target
+UNIT
+uid=$(id -u center)
+mkdir -p /etc/systemd/system/user@$uid.service.d
+printf '[Unit]\nRequires=center-firewall.service\nAfter=center-firewall.service\n' >/etc/systemd/system/user@$uid.service.d/center.conf
+systemctl daemon-reload
+loginctl enable-linger center
+retry runuser -u center -- env XDG_RUNTIME_DIR=/run/user/$uid systemctl --user enable --now center.service
+retry curl -fsS http://127.0.0.1:3012/health
+
+# The instance has one public IPv4 address and no NAT gateway.
+ip=$(retry curl --ipv4 -fsS https://checkip.amazonaws.com)
+[[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
+rm -f /etc/nginx/sites-enabled/default
+cat >/etc/nginx/conf.d/center-acme.conf <<'NGINX'
+server {
+  listen 80;
+  location /.well-known/acme-challenge/ { root /var/www/html; }
+  location / { return 404; }
+}
+NGINX
+nginx -t && systemctl reload nginx
+retry /snap/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email \
+  --preferred-profile shortlived --webroot -w /var/www/html --ip-address "$ip" --cert-name center
+mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+printf '#!/bin/sh\nsystemctl reload nginx\n' >/etc/letsencrypt/renewal-hooks/deploy/center
+chmod 755 /etc/letsencrypt/renewal-hooks/deploy/center
+cat >/etc/nginx/conf.d/center.conf <<'NGINX'
+limit_req_zone $binary_remote_addr zone=center:1m rate=2r/s;
+server {
+  listen 443 ssl;
+  ssl_certificate /etc/letsencrypt/live/center/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/center/privkey.pem;
+  location = /health { proxy_pass http://127.0.0.1:3012; }
+  location = /ws/browser {
+    limit_req zone=center burst=10 nodelay;
+    proxy_pass http://127.0.0.1:3012;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+  }
+  location / { return 404; }
+}
+NGINX
+nginx -t && systemctl reload nginx

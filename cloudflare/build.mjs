@@ -17,6 +17,7 @@ patch('src/App.tsx','    connect();', '    // No server events in browser storag
 fs.copyFileSync('../cloudflare/client.tsx','src/lib/cloud.tsx');
 patch('src/lib/cloud.tsx', '../src/lib/browsing', './browsing');
 fs.copyFileSync('../cloudflare/browser.js','browser.js');
+fs.copyFileSync('../cloudflare/engine.js','engine.js');
 patch('src/lib/useBrowserStream.ts','ws.binaryType =', 'link(ws); ws.binaryType =');
 patch('src/lib/useBrowserStream.ts','ws.send(JSON.stringify(event));','input(event);');
 patch('src/lib/useBrowserStream.ts','setConnected(false);','setStates({}); setConnected(false);');

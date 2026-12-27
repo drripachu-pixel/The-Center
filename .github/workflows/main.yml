@@ -20,3 +20,17 @@ jobs:
         run: npm run lint
       - name: Build app
         run: npm run build
+      - name: Check browser host
+        run: |
+          npm ci --prefix linux --ignore-scripts --no-audit --no-fund
+          node --check linux/start.mjs
+          node --check linux/host.mjs
+          node --check cloudflare/engine.js
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - name: Validate the optional Linux deployment without provisioning
+        run: |
+          terraform fmt -check main.tf
+          terraform init -backend=false -input=false
+          terraform validate

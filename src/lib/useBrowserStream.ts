@@ -1,4 +1,4 @@
-import { direct } from './browsing';
+import { direct, linuxHost } from './browsing';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   BrowserInputAction,
@@ -64,7 +64,7 @@ export function useBrowserStream(onError?: (msg: string) => void): BrowserStream
 
     const connect = () => {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws/browser`);
+      const ws = new WebSocket(linuxHost ? `wss://${linuxHost}/ws/browser` : `${protocol}//${window.location.host}/ws/browser`);
       ws.binaryType = 'arraybuffer';
       socketRef.current = ws;
 

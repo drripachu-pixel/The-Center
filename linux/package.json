@@ -1,0 +1,7 @@
+{
+  "name": "center-browser-host",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": { "puppeteer-core": "^24.37.5", "ws": "^8.23.4" }
+}

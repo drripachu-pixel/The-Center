@@ -1,5 +1,7 @@
 # PulseDeck — Multi-Account Creator Command Center
 
+[Open Center](https://the-center.pages.dev/) · [Linux cloud browser setup](linux/README.md)
+
 PulseDeck is a private, self-hosted operations dashboard for managing multiple TikTok creator accounts from one interface.
 
 ## Included Features

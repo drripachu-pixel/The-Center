@@ -1,4 +1,4 @@
-import { direct } from '../src/lib/browsing';
+import { direct, linuxAddress, linuxHost } from '../src/lib/browsing';
 import { useEffect, useState } from 'react';
 let socket: WebSocket | null = null,
   seq = 0,
@@ -7,10 +7,11 @@ const events = new EventTarget();
 let usedSeconds: number | null = null;
 let outage = '';
 let running = false;
+const unlockName = linuxHost ? 'center.linuxUnlock' : 'center.unlock';
 const ticketName = 'center.session.v1';
 async function lock() {
   const ws = socket;
-  sessionStorage.removeItem('center.unlock');
+  sessionStorage.removeItem(unlockName);
   sessionStorage.removeItem(ticketName);
   try {
     await call('stopAll');
@@ -22,7 +23,7 @@ async function lock() {
   }
 }
 function refreshUsage() {
-  if (!unlocked) return;
+  if (!unlocked || linuxHost) return;
   void call('stats')
     .then((result) => {
       const usage = result as { usedSeconds: number | null };
@@ -63,7 +64,7 @@ export function link(ws: WebSocket) {
   document.addEventListener('visibilitychange', heartbeat);
   ws.addEventListener('open', () => {
     events.dispatchEvent(new Event('change'));
-    const key = sessionStorage.getItem('center.unlock');
+    const key = sessionStorage.getItem(unlockName);
     if (key) auth(key);
   });
   ws.addEventListener('message', (e) => {
@@ -75,7 +76,7 @@ export function link(ws: WebSocket) {
       return;
     }
     if (msg.type === 'resume') {
-      if (msg.ticket && sessionStorage.getItem('center.unlock'))
+      if (msg.ticket && sessionStorage.getItem(unlockName))
         sessionStorage.setItem(ticketName, msg.ticket);
       else sessionStorage.removeItem(ticketName);
     }
@@ -85,10 +86,11 @@ export function link(ws: WebSocket) {
       events.dispatchEvent(new Event('change'));
     }
     if (msg.type === 'auth') {
+      if (msg.ok && outage.startsWith('Waiting for the server.')) outage = '';
       update(msg.ok);
       if (msg.ok) refreshUsage();
       if (!msg.ok) {
-        sessionStorage.removeItem('center.unlock');
+        sessionStorage.removeItem(unlockName);
         events.dispatchEvent(new Event('denied'));
       }
     }
@@ -122,6 +124,9 @@ export function link(ws: WebSocket) {
     document.removeEventListener('visibilitychange', heartbeat);
     if (socket !== ws) return;
     if (running) outage = 'Connection lost. Trying to rejoin the same browser…';
+    else if (linuxHost)
+      outage =
+        'Waiting for the server. Check its address and allow several minutes after setup. Retrying automatically.';
     socket = null;
     running = false;
     update(false);
@@ -130,7 +135,118 @@ export function link(ws: WebSocket) {
     pending.clear();
   });
 }
+async function hexHash(data: string) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+  return Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, '0')).join('');
+}
+// A separate server-specific credential keeps the Cloudflare key on this device.
+async function linuxKey(input: string) {
+  return (await hexHash('center-linux-v1:' + input.trim())).slice(0, 40);
+}
+function LinuxSetup() {
+  const [key, setKey] = useState('');
+  const [code, setCode] = useState('');
+  const [address, setAddress] = useState(localStorage.getItem('center.lastLinux') || '');
+  const [message, setMessage] = useState('');
+  const field = 'bg-slate-950 rounded-lg px-3 py-2 w-full max-w-sm text-slate-200';
+  return (
+    <form
+      className="basis-full space-y-3 border-t border-slate-700 pt-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const host = linuxAddress(address);
+        if (!host) return setMessage('Enter the public IP or hostname of your own HTTPS server.');
+        if (!/^[a-f0-9]{40}$/.test(key.trim()))
+          return setMessage('Enter your 40-character private browser key.');
+        const derived = await linuxKey(key);
+        sessionStorage.removeItem(ticketName);
+        sessionStorage.removeItem('center.unlock');
+        sessionStorage.setItem('center.linuxUnlock', derived);
+        sessionStorage.setItem('center.linuxHost', host);
+        sessionStorage.setItem('center.mode', 'cloud');
+        localStorage.setItem('center.lastLinux', host);
+        location.reload();
+      }}
+    >
+      <p className="font-semibold text-slate-100">Run isolated slots on your own Linux server</p>
+      <p>
+        Only connect to a server you control. It runs the sites you visit and handles all input,
+        including sign-ins.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <input
+          className={field}
+          value={key}
+          onChange={(e) => {
+            setKey(e.target.value);
+            setCode('');
+            setMessage('');
+          }}
+          autoComplete="off"
+          type="password"
+          aria-label="Linux setup private browser key"
+          placeholder="Your existing Center private browser key"
+          required
+        />
+        <button
+          type="button"
+          className="underline text-blue-200"
+          onClick={async () => {
+            if (!/^[a-f0-9]{40}$/.test(key.trim()))
+              return setMessage('Enter your 40-character private browser key.');
+            setCode(await hexHash(await linuxKey(key)));
+            setMessage('');
+          }}
+        >
+          Get setup code
+        </button>
+      </div>
+      {code && (
+        <div className="space-y-2 leading-relaxed">
+          <p>Copy this setup code into the stack’s access_hash field. Keep your original key private.</p>
+          <code className="block break-all select-all text-blue-200">{code}</code>
+          <p>
+            <a
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline text-blue-200"
+              href="https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/drripachu-pixel/The-Center/archive/refs/heads/main.zip"
+            >
+              Open Oracle Cloud setup
+            </a>{' '}
+            in your home region. Review the certificate terms, remaining Always Free capacity and plan
+            before applying. Skip this step if you already have a server.
+          </p>
+          <p>
+            Use only a free account with capacity for 1 A1 core, 6 GB RAM and 50 GB disk. Allow several
+            minutes for setup, then enter the server address from Outputs.
+          </p>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <input
+          autoComplete="off"
+          className={field}
+          placeholder="Server IP or hostname"
+          aria-label="Server address"
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          required
+        />
+        <button className="bg-blue-600 text-white px-3 py-2 rounded-lg" type="submit">
+          Connect server
+        </button>
+      </div>
+      {message && (
+        <p role="alert" className="text-amber-300">
+          {message}
+        </p>
+      )}
+    </form>
+  );
+}
 export function CloudAccess() {
+  const [setup, setSetup] = useState(false);
   const [, render] = useState(0),
     [warning, warn] = useState('');
   useEffect(() => {
@@ -152,23 +268,46 @@ export function CloudAccess() {
   }, []);
   const toggleMode = () => {
     if (running) return;
+    sessionStorage.removeItem('center.linuxHost');
+    sessionStorage.removeItem('center.linuxUnlock');
     if (direct) sessionStorage.setItem('center.mode', 'cloud');
     else {
       sessionStorage.removeItem('center.mode');
-      sessionStorage.removeItem('center.unlock');
+      sessionStorage.removeItem(unlockName);
       sessionStorage.removeItem(ticketName);
     }
     location.reload();
   };
-  if (direct) return (
-    <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-400/25 bg-blue-500/10 p-4 text-xs text-slate-300">
-      <div>
-        <strong className="text-sm text-white">Web browsing</strong>
-        <p className="mt-1">No timer or key. Windows share this browser’s sign-ins. Choose cloud slots for separate accounts.</p>
-      </div>
-      <button type="button" onClick={toggleMode} className="px-3 py-2 rounded-lg bg-slate-800 text-blue-200 hover:bg-slate-700">Cloud slots</button>
-    </section>
-  );
+  if (direct)
+    return (
+      <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-400/25 bg-blue-500/10 p-4 text-xs text-slate-300">
+        <div>
+          <strong className="text-sm text-white">Web browsing</strong>
+          <p className="mt-1">
+            No timer or key. Windows share this browser’s sign-ins. Choose cloud slots for separate
+            accounts.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="bg-blue-600 px-3 py-2 text-white rounded-lg"
+            aria-expanded={setup}
+            onClick={() => setSetup(!setup)}
+          >
+            Linux server
+          </button>
+          <button
+            type="button"
+            onClick={toggleMode}
+            className="px-3 py-2 rounded-lg bg-slate-800 text-blue-200 hover:bg-slate-700"
+          >
+            Cloud slots
+          </button>
+        </div>
+        {setup && <LinuxSetup />}
+      </section>
+    );
   const exhausted = unlocked && usedSeconds !== null && usedSeconds >= 600;
   const reset = new Date();
   reset.setUTCHours(24, 0, 0, 0);
@@ -184,19 +323,26 @@ export function CloudAccess() {
                 : 'Cloud browsers ready'
             : socket?.readyState === 1
               ? 'Unlock cloud browsers'
-              : 'Connecting to Cloudflare…'}
+              : linuxHost
+                ? 'Connecting to Linux server…'
+                : 'Connecting to Cloudflare…'}
         </strong>
-        {!running && <button type="button" onClick={toggleMode} className="text-blue-200 underline">Web browsing</button>}
+        {!running && (
+          <button type="button" onClick={toggleMode} className="text-blue-200 underline">
+            Web browsing
+          </button>
+        )}
         {unlocked ? (
           <button onClick={lock}>Stop and lock</button>
         ) : (
           <form
             className="flex flex-wrap gap-2"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              const key = String(new FormData(e.currentTarget).get('key')).trim();
+              const input = String(new FormData(e.currentTarget).get('key')).trim();
+              const key = linuxHost ? await linuxKey(input) : input;
               warn('');
-              sessionStorage.setItem('center.unlock', key);
+              sessionStorage.setItem(unlockName, key);
               try {
                 auth(key);
               } catch {
@@ -224,10 +370,16 @@ export function CloudAccess() {
           {warning}
         </div>
       )}
-      {exhausted ? (
+      {linuxHost ? (
+        <p className="mt-2">
+          Linux server · {linuxHost} · Up to 3 isolated slots. No Cloudflare browser minutes used. If the
+          address is incorrect, choose Web browsing and reconnect under Linux server.
+        </p>
+      ) : exhausted ? (
         <p role="status" className="mt-2 text-amber-200">
           Cloudflare's 10 daily minutes are used. Resets at{' '}
-          {reset.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} your time. Select Web browsing for windows without a timer.
+          {reset.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} your time. Select
+          Web browsing for windows without a timer.
         </p>
       ) : (
         <p className="mt-2">
