@@ -14,14 +14,11 @@ function patch(file,from,to) {
   fs.writeFileSync(file,src.replace(from,to));
 }
 patch('src/App.tsx','    connect();', '    // No server events in browser storage mode.');
-patch('src/lib/useBrowserStream.ts','    connect();','    // Desktop streaming is local to Windows.');
+patch('src/lib/useBrowserStream.ts','    connect();','    // Live browser streaming requires a connected PulseDeck server.');
 patch('src/App.tsx','Reconnecting...', 'Browser storage');
 patch('src/App.tsx','<main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">', `$&
-<section className="mb-5 rounded-xl border border-blue-400/25 bg-blue-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-<div className="text-xs text-slate-300"><strong className="block text-sm text-white mb-1">Web edition · Saved only in this browser</strong>
-Use Windows for live browsers, automation, private notes, TikTok sync and AI. Clearing site data erases local work.</div>
-<a className="rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white px-4 py-2" href="https://github.com/drripachu-pixel/The-Center/archive/refs/heads/windows-download.zip">Download for Windows ↓</a>
-<details className="text-xs text-slate-300 w-full"><summary className="cursor-pointer">Windows setup</summary>Install Node.js 24 LTS, extract the ZIP, then double-click Start-Center.cmd. Keep its window open. Windows data is separate.</details>
+<section className="mb-5 rounded-xl border border-blue-400/20 bg-blue-500/10 px-4 py-2.5 text-xs text-slate-300">
+<strong className="text-slate-100">Web edition:</strong> Data is saved locally in this browser. Live remote browsers, TikTok sync, and AI require a connected PulseDeck server.
 </section>`);
 patch('src/lib/api.ts','  const headers = new Headers(options.headers);','  return localRequest(path,options) as T;\n  const headers = new Headers(options.headers);');
 fs.appendFileSync('src/lib/api.ts','\n'+localRequest.toString());
@@ -39,11 +36,12 @@ function localRequest(path,options={}) {
   if(path==='/api/tiktok/config')return {configured:false,redirectUri:''};
   if(path==='/api/security/status')return security;
   if(path==='/api/browsers'||path==='/api/browsers/viewport')return {browsers:[]};
-  const [,,kind,id,action]=path.split('/');
+  const cleanPath=path.split('?')[0];
+  const [,,kind,id,action]=cleanPath.split('/');
   const body=JSON.parse(options.body||'{}'), method=options.method||'GET';
   const rows=db[kind];
-  const desktop=()=>{throw Error('This feature needs the Windows version. Download it at the top of the dashboard.')};
-  if(!['accounts','comments','metrics','templates','schedules'].includes(kind))desktop();
+  const desktop=()=>{throw Error('This feature requires a connected PulseDeck server.')};
+  if(!['accounts','comments','metrics','templates','schedules'].includes(kind)||!Array.isArray(rows))desktop();
   let item=rows.find(r=>r.id===id);
   if(action==='videos')return {videos:[]};
   if(action==='private-note'&&method==='GET')return {note:'',encrypted:false,vaultKeySource:'ephemeral'};

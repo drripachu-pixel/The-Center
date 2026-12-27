@@ -46,7 +46,7 @@ export function PWAInstallButton() {
         ) : (
           <Download className="w-3.5 h-3.5" />
         )}
-        <span>{isInstallable ? 'Install App' : 'Install'}</span>
+        <span>Install App</span>
       </button>
 
       {showGuide && (

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   CalendarClock,
-  Download,
   LayoutGrid,
   Menu,
   MessageSquareText,
@@ -713,14 +712,6 @@ export default function App() {
 
           <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton />
-            <a
-              href="/api/download-app"
-              download="pulsedeck-desktop.zip"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#11161E] border border-[#222B38] hover:border-blue-500/40 text-slate-200 hover:text-white text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Download App</span>
-            </a>
             <button
               type="button"
               onClick={() => setAddModalOpen(true)}

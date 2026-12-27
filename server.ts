@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { spawn } from 'child_process';
 import fs from 'fs';
 import http from 'http';
 import os from 'os';
@@ -1396,64 +1395,6 @@ async function startServer(): Promise<void> {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="pulsedeck-analytics.csv"');
     res.send([header, ...rows].join('\n'));
-  });
-
-  // One-click downloadable desktop package (.zip) with Windows/macOS/Linux launchers
-  app.get('/api/download-app', (_req, res) => {
-    const tmpZip = path.join(os.tmpdir(), `pulsedeck-desktop-${Date.now()}-${process.pid}.zip`);
-    const rootDir = process.cwd();
-    const pyScript = [
-      'import os, sys, zipfile',
-      'root, out_zip = sys.argv[1], sys.argv[2]',
-      'allow_files = {',
-      '  "package.json", "bun.lock", "tsconfig.json", "vite.config.ts", "index.html",',
-      '  "metadata.json", "README.md", "Dockerfile", "docker-compose.yml",',
-      '  ".env.example", ".gitignore", "server.ts", "START-WINDOWS.bat", "START-MAC-LINUX.sh",',
-      '  "public/icon.svg", "public/pwa-192x192.png", "public/pwa-512x512.png",',
-      '  "public/pwa-maskable-512x512.png", "public/apple-touch-icon.png"',
-      '}',
-      'allow_dirs = {"src", "server", ".github"}',
-      'with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:',
-      '  for f in sorted(allow_files):',
-      '    full = os.path.join(root, f)',
-      '    if os.path.isfile(full) and not os.path.islink(full):',
-      '      zf.write(full, f"pulsedeck/{f}")',
-      '  for d in sorted(allow_dirs):',
-      '    base = os.path.join(root, d)',
-      '    if not os.path.isdir(base):',
-      '      continue',
-      '    for cur, dirs, files in os.walk(base):',
-      '      dirs[:] = [x for x in dirs if x not in ("node_modules", ".git", "dist", "data")]',
-      '      for fn in sorted(files):',
-      '        if fn.startswith(".env") and fn != ".env.example":',
-      '          continue',
-      '        fp = os.path.join(cur, fn)',
-      '        if os.path.islink(fp):',
-      '          continue',
-      '        rel = os.path.relpath(fp, root).replace(os.sep, "/")',
-      '        zf.write(fp, f"pulsedeck/{rel}")',
-    ].join('\n');
-
-    const child = spawn('python3', ['-c', pyScript, rootDir, tmpZip], {
-      stdio: ['ignore', 'ignore', 'pipe'],
-    });
-    let stderr = '';
-    child.stderr.on('data', (chunk) => {
-      stderr += String(chunk);
-    });
-    child.on('error', () => {
-      res.status(500).json({ error: 'Unable to build desktop ZIP archive.' });
-    });
-    child.on('close', (code) => {
-      if (code !== 0) {
-        fs.unlink(tmpZip, () => {});
-        res.status(500).json({ error: stderr.trim() || 'ZIP packaging failed.' });
-        return;
-      }
-      res.download(tmpZip, 'pulsedeck-desktop.zip', () => {
-        fs.unlink(tmpZip, () => {});
-      });
-    });
   });
 
   // Frontend middleware / static serving
